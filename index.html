@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Quiz des Degrés de Gammes</title>
+<style>
+  :root{
+    --bg:#0f1320;
+    --card:#151a2b;
+    --primary:#7aa2ff;
+    --ok:#2ecc71;
+    --bad:#e74c3c;
+    --text:#e9eefc;
+    --muted:#a7b0c8;
+    --btn:#1e2640;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:system-ui, Segoe UI, Roboto, Helvetica, Arial, "Noto Sans", "Apple Color Emoji","Segoe UI Emoji";
+    background: radial-gradient(1200px 600px at 70% -100px, #1f2a48 0%, transparent 60%), var(--bg);
+    color:var(--text); min-height:100vh; display:flex; align-items:center; justify-content:center; padding:18px;
+  }
+  .app{
+    width: min(900px, 95vw);
+    background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));
+    border:1px solid rgba(255,255,255,0.08);
+    border-radius:18px; padding:20px 18px 22px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.35);
+    backdrop-filter: blur(6px);
+  }
+  header{
+    display:flex; align-items:center; gap:14px; justify-content:space-between; margin-bottom:10px;
+  }
+  .title{font-size:1.15rem; letter-spacing:.3px}
+  .meta{display:flex; gap:14px; align-items:center; flex-wrap:wrap}
+  .pill{
+    background:var(--card); color:var(--muted); padding:8px 10px; border-radius:999px; font-size:.95rem;
+    border:1px solid rgba(255,255,255,0.06);
+  }
+  .pill strong{color:var(--text)}
+  .question{
+    margin:14px 2px 16px; font-size:1.35rem; line-height:1.35; letter-spacing:.2px;
+    animation: pop .22s ease-out;
+  }
+  @keyframes pop{from{transform:translateY(6px); opacity:.0} to{transform:translateY(0); opacity:1}}
+  .grid{
+    display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-top:8px;
+  }
+  @media (max-width:600px){ .grid{grid-template-columns:repeat(2, 1fr)} }
+  button.choice{
+    padding:14px 10px; background:var(--btn); color:var(--text); border:1px solid rgba(255,255,255,0.08);
+    border-radius:12px; font-size:1.05rem; cursor:pointer; transition:transform .05s ease, background .2s ease, border-color .2s ease, box-shadow .2s ease;
+    box-shadow: 0 2px 0 rgba(0,0,0,.35);
+  }
+  button.choice:hover{ transform:translateY(-1px) }
+  button.choice:disabled{ opacity:.85; cursor:not-allowed }
+  .correct{ background: rgba(46, 204, 113, .18) !important; border-color: rgba(46, 204, 113, .6) !important; }
+  .wrong{ background: rgba(231, 76, 60, .2) !important; border-color: rgba(231, 76, 60, .6) !important; }
+  .footer{
+    margin-top:16px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+  }
+  .progress{
+    height:10px; flex:1; background:#202845; border-radius:999px; overflow:hidden; border:1px solid rgba(255,255,255,0.06);
+  }
+  .bar{height:100%; width:0%; background:linear-gradient(90deg, var(--primary), #b0c7ff); transition:width .25s}
+  .controls{display:flex; gap:10px}
+  .btn{
+    background:var(--primary); color:#07112b; padding:10px 14px; border:none; border-radius:10px; font-weight:700;
+    cursor:pointer; transition: filter .15s ease; box-shadow: 0 6px 14px rgba(122,162,255,.25);
+  }
+  .btn:hover{ filter:brightness(1.06) }
+  .mutetxt{color:var(--muted)}
+  .result{
+    margin-top:8px; padding:14px; border:1px dashed rgba(255,255,255,.18); border-radius:12px; display:none;
+  }
+  .record{ margin-top:6px; font-weight:700; color:var(--ok); display:none }
+  .blink{ animation: blink 1s step-end infinite }
+  @keyframes blink{50%{opacity:.35}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <div class="title">🎵 Quiz Degrés de Gammes</div>
+    <div class="meta">
+      <div class="pill">Question <strong id="qIndex">1</strong>/20</div>
+      <div class="pill">Bonnes réponses : <strong id="score">0</strong></div>
+      <div class="pill">⏱ <strong id="timer">00:00.000</strong></div>
+    </div>
+  </header>
+
+  <div class="question" id="question">Clique sur “Démarrer” pour lancer la série de 20 questions.</div>
+
+  <div class="grid" id="choices"></div>
+
+  <div class="footer">
+    <div class="progress"><div class="bar" id="bar"></div></div>
+    <div class="controls">
+      <button class="btn" id="start">Démarrer</button>
+      <button class="btn" id="restart" style="display:none">Rejouer</button>
+    </div>
+  </div>
+
+  <div class="result" id="result">
+    <div id="finalLine"></div>
+    <div id="perfectLine" style="margin-top:6px"></div>
+    <div class="record" id="record">🏆 Nouveau record !</div>
+  </div>
+</div>
+
+<script>
+/* =======================
+   Données des gammes (de ton tableau)
+   ======================= */
+const DATA = [
+  // MAJEURES
+  {name:"DO",  degrees:["Do","Ré m","Mi m","Fa","Sol","La m","Si dim"]},
+  {name:"RE",  degrees:["Ré","Mi m","Fa# m","Sol","La","Si m","Do# dim"]},
+  {name:"MI",  degrees:["Mi","Fa# m","Sol# m","La","Si","Do# m","Ré# dim"]},
+  {name:"FA",  degrees:["Fa","Sol m","La m","Sib","Do","Ré m","Mi dim"]},
+  {name:"SOL", degrees:["Sol","La m","Si m","Do","Ré","Mi m","Fa# dim"]},
+  {name:"LA",  degrees:["La","Si m","Do# m","Ré","Mi","Fa# m","Sol# dim"]},
+  {name:"SI",  degrees:["Si","Do# m","Ré# m","Mi","Fa#","Sol# m","La# dim"]},
+  {name:"REb", degrees:["Réb","Mib m","Fa m","Solb","Lab","Sib m","Do dim"]},
+  {name:"MIb", degrees:["Mib","Fa m","Sol m","Lab","Sib","Do m","Ré dim"]},
+  {name:"FA#", degrees:["Fa#","Sol# m","La# m","Si","Do#","Ré# m","Mi# dim"]},
+  {name:"LAb", degrees:["Lab","Sib m","Do m","Réb","Mib","Fa m","Sol dim"]},
+  {name:"SIb", degrees:["Sib","Do m","Ré m","Mib","Fa","Sol m","La dim"]},
+
+  // MINEURES (naturelles)
+  {name:"DOm",  degrees:["Do m","Ré dim","Mib","Fa m","Sol m","Lab","Sib"]},
+  {name:"REm",  degrees:["Ré m","Mi dim","Fa","Sol m","La m","Sib","Do"]},
+  {name:"MIm",  degrees:["Mi m","Fa# dim","Sol","La m","Si m","Do","Ré"]},
+  {name:"FAm",  degrees:["Fa m","Sol dim","Lab","Sib m","Do m","Réb","Mib"]},
+  {name:"SOLm", degrees:["Sol m","La dim","Sib","Do m","Ré m","Mib","Fa"]},
+  {name:"LAm",  degrees:["La m","Si dim","Do","Ré m","Mi m","Fa","Sol"]},
+  {name:"SIm",  degrees:["Si m","Do# dim","Ré","Mi m","Fa# m","Sol","La"]},
+  {name:"REbm", degrees:["Réb m","Mib dim","Solb","Lab m","Sib m","Dob","Réb"]},
+  {name:"MIbm", degrees:["Mib m","Fa dim","Solb","Lab m","Sib m","Dob","Réb"]},
+  {name:"FA#m", degrees:["Fa# m","Sol# dim","La","Si m","Do# m","Ré","Mi"]},
+  {name:"LAbm", degrees:["Lab m","Sib dim","Dob","Réb m","Mib m","Fab","Solb"]},
+  {name:"SIbm", degrees:["Sib m","Do dim","Mib","Fa m","Sol m","Lab","Sib"]}
+];
+
+const ROMANS = ["I","II","III","IV","V","VI","VII"];
+
+/* =======================
+   Éléments UI
+   ======================= */
+const qIndexEl = document.getElementById("qIndex");
+const scoreEl  = document.getElementById("score");
+const timerEl  = document.getElementById("timer");
+const barEl    = document.getElementById("bar");
+const questionEl = document.getElementById("question");
+const choicesEl  = document.getElementById("choices");
+const startBtn   = document.getElementById("start");
+const restartBtn = document.getElementById("restart");
+const resultBox  = document.getElementById("result");
+const finalLine  = document.getElementById("finalLine");
+const perfectLine= document.getElementById("perfectLine");
+const recordEl   = document.getElementById("record");
+
+/* =======================
+   État du jeu
+   ======================= */
+const TOTAL_QUESTIONS = 20;
+let questions = [];
+let qIndex = 0;
+let score = 0;
+let timerStart = 0;
+let timerRunning = false;
+let rafId = 0;
+const LS_KEY = "eartrainer_best_time_ms";
+
+/* =======================
+   Utilitaires
+   ======================= */
+const fmtTime = (ms) => {
+  const t = Math.max(0, ms|0);
+  const m = Math.floor(t/60000);
+  const s = Math.floor((t%60000)/1000);
+  const ms3 = t%1000;
+  return `${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}.${String(ms3).padStart(3,"0")}`;
+};
+const randInt = (n) => Math.floor(Math.random()*n);
+
+function sample(arr, k, excludeValue){
+  // renvoie k éléments distincts choisis aléatoirement dans arr, en excluant excludeValue
+  const pool = Array.from(new Set(arr.filter(v=>v!==excludeValue)));
+  const out = [];
+  while(out.length<k && pool.length){
+    const i = randInt(pool.length);
+    out.push(pool.splice(i,1)[0]);
+  }
+  return out;
+}
+
+function allChords(){
+  // toutes les couleurs d'accords possibles (pour générer des distracteurs)
+  const set = new Set();
+  DATA.forEach(s => s.degrees.forEach(d => set.add(d)));
+  return Array.from(set);
+}
+const CHORD_POOL = allChords();
+
+/* =======================
+   Génération des questions
+   ======================= */
+function makeQuestions(){
+  const qs = [];
+  for(let i=0;i<TOTAL_QUESTIONS;i++){
+    const scale = DATA[randInt(DATA.length)];
+    const degIndex = randInt(7); // 0..6
+    const correct = scale.degrees[degIndex];
+    // 5 distracteurs parmi tout le pool, exclus la bonne réponse
+    const distractors = sample(CHORD_POOL, 5, correct);
+    // position aléatoire de la bonne réponse
+    const options = distractors;
+    const pos = randInt(6);
+    options.splice(pos,0,correct);
+    qs.push({
+      scale: scale.name,
+      degIndex,
+      roman: ROMANS[degIndex],
+      correct,
+      options
+    });
+  }
+  return qs;
+}
+
+/* =======================
+   Affichage & Interaction
+   ======================= */
+function renderQuestion(){
+  const q = questions[qIndex];
+  qIndexEl.textContent = (qIndex+1);
+  barEl.style.width = `${(qIndex)/TOTAL_QUESTIONS*100}%`;
+  questionEl.textContent = `Quel est l'accord du degré ${q.roman} de la gamme ${q.scale} ?`;
+  questionEl.classList.remove("blink");
+  choicesEl.innerHTML = "";
+  q.options.forEach((label, i)=>{
+    const btn = document.createElement("button");
+    btn.className = "choice";
+    btn.textContent = label;
+    btn.addEventListener("click", ()=> handleAnswer(btn, label));
+    choicesEl.appendChild(btn);
+  });
+}
+
+function handleAnswer(clickedBtn, label){
+  // désactive tout
+  const q = questions[qIndex];
+  [...choicesEl.children].forEach(b=> b.disabled = true);
+  // repère boutons
+  let correctBtn = null;
+  [...choicesEl.children].forEach(b=>{
+    if(b.textContent === q.correct) correctBtn = b;
+  });
+  // couleur
+  if(label === q.correct){
+    score++; scoreEl.textContent = score;
+  }else{
+    clickedBtn.classList.add("wrong");
+  }
+  correctBtn.classList.add("correct");
+
+  // question suivante après 1s
+  setTimeout(()=>{
+    qIndex++;
+    if(qIndex < TOTAL_QUESTIONS){
+      renderQuestion();
+    }else{
+      finishGame();
+    }
+  }, 1000);
+}
+
+function startTimer(){
+  timerStart = performance.now();
+  timerRunning = true;
+  tick();
+}
+function stopTimer(){
+  timerRunning = false;
+  cancelAnimationFrame(rafId);
+}
+function tick(){
+  if(!timerRunning) return;
+  const elapsed = performance.now() - timerStart;
+  timerEl.textContent = fmtTime(elapsed);
+  rafId = requestAnimationFrame(tick);
+}
+
+/* =======================
+   Déroulé
+   ======================= */
+function startGame(){
+  // reset
+  questions = makeQuestions();
+  qIndex = 0; score = 0;
+  scoreEl.textContent = "0";
+  resultBox.style.display = "none";
+  recordEl.style.display = "none";
+  perfectLine.textContent = "";
+  finalLine.textContent = "";
+  restartBtn.style.display = "none";
+  startBtn.style.display = "none";
+  barEl.style.width = "0%";
+  // UI
+  renderQuestion();
+  // timer
+  startTimer();
+}
+
+function finishGame(){
+  stopTimer();
+  const totalMs = performance.now() - timerStart;
+  barEl.style.width = "100%";
+  questionEl.textContent = "Série terminée.";
+  questionEl.classList.add("blink");
+  choicesEl.innerHTML = "";
+  restartBtn.style.display = "inline-block";
+  resultBox.style.display = "block";
+  finalLine.textContent = `Score : ${score}/${TOTAL_QUESTIONS} — Temps : ${fmtTime(totalMs)}`;
+
+  // record uniquement si 20/20
+  if(score === TOTAL_QUESTIONS){
+    perfectLine.textContent = "👏 Tout juste ! Ton temps est enregistré.";
+    const prev = localStorage.getItem(LS_KEY);
+    if(!prev || totalMs < (+prev)){
+      localStorage.setItem(LS_KEY, String(totalMs));
+      recordEl.style.display = "block";
+    }else{
+      const best = fmtTime(+prev);
+      perfectLine.textContent += ` Meilleur temps: ${best}.`;
+    }
+  }else{
+    const prev = localStorage.getItem(LS_KEY);
+    if(prev){
+      perfectLine.textContent = `Meilleur temps (pour 20/20) : ${fmtTime(+prev)}.`;
+    }
+  }
+}
+
+startBtn.addEventListener("click", startGame);
+restartBtn.addEventListener("click", startGame);
+
+// Astuce UX: Enter pour (re)lancer si aucun bouton de réponse n'est visible
+document.addEventListener("keydown", (e)=>{
+  if(e.key === "Enter"){
+    const hasChoices = choicesEl.children.length>0;
+    if(!hasChoices && startBtn.style.display !== "none") startGame();
+  }
+});
+</script>
+</body>
+</html>
